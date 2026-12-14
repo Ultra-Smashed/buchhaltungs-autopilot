@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "buchhaltungs-autopilot",
+  "description": "Deine Buchhaltung läuft nachts, du gibst morgens nur noch frei.",
+  "owner": {
+    "name": "Christopher Thanisch",
+    "url": "https://thanisch.co"
+  },
+  "plugins": [
+    {
+      "name": "buchhaltungs-autopilot",
+      "description": "Buchhaltung auf Autopilot mit Lexware Office oder sevDesk: Belege jede Nacht, Zahlungserinnerungen freitags, Monatsabschluss mit Steuer-Rücklage, Umsatzsteuer-Check und Paket für den Steuerberater. Alles als Entwurf.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}

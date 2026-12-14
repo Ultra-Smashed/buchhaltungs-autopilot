@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "lexware": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/lexware.mjs"]
+    },
+    "sevdesk": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/sevdesk.mjs"]
+    }
+  }
+}
