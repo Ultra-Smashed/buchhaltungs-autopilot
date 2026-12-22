@@ -116,6 +116,20 @@ class Belegjagd(unittest.TestCase):
         res = ap.abgleich(umsaetze, belege, tage=45, heute=date(2027, 3, 12))
         self.assertEqual(res["gefunden"][0]["beleg"]["id"], "richtig")
 
+    def test_abo_beleg_vom_vormonat_schliesst_luecke_nicht(self):
+        dez = {"id": "dez", "datum": "2026-12-10", "brutto": 66.45, "lieferant": "Adobe", "nummer": "INV-1210"}
+        jan = {"datum": "2027-01-10", "betrag": -66.45, "name": "Adobe", "zweck": "Abo"}
+        res = ap.abgleich([jan], [dez], heute=date(2027, 1, 20))
+        self.assertEqual((res["mit_beleg"], res["ohne_beleg"]), (0, 1))
+        self.assertEqual(res["fehlt"][0]["moeglicher_beleg"]["id"], "dez")
+        # ist die Dezember-Abbuchung auch da, gehört der Beleg zu ihr
+        res = ap.abgleich([dict(jan, datum="2026-12-10"), jan], [dez], heute=date(2027, 1, 20))
+        self.assertEqual(res["gefunden"][0]["umsatz"]["datum"], "2026-12-10")
+        self.assertNotIn("moeglicher_beleg", res["fehlt"][0])
+        # spät bezahlt, aber mit Rechnungsnummer: passt
+        res = ap.abgleich([dict(jan, zweck="Rechnung INV-1210")], [dez], heute=date(2027, 1, 20))
+        self.assertEqual(res["mit_beleg"], 1)
+
 
 class Ruecklage(unittest.TestCase):
     def test_rechnung(self):

@@ -268,39 +268,57 @@ def _woerter(text):
                          "sepa", "kartenzahlung", "karte", "debit", "visa", "mastercard", "zahlung", "payment", "einzug", "ref")}
 
 
+def _nummer_im_text(nummer, u):
+    nr = re.sub(r"\W", "", str(nummer or "")).lower()
+    return len(nr) >= 5 and nr in re.sub(r"\W", "", f"{u.get('name', '')} {u.get('zweck', '')}").lower()
+
+
 def abgleich(umsaetze, belege, tage=45, heute=None):
     """Abbuchungen ohne passenden Beleg finden.
     umsaetze: [{datum, betrag (negativ = Abbuchung), name, zweck}]
-    belege:   [{id, datum, brutto, lieferant}]
+    belege:   [{id, datum, brutto, lieferant, nummer (optional)}]
     Ein Beleg passt, wenn der Betrag auf den Cent stimmt und das Datum höchstens 40 Tage
-    auseinanderliegt; bei mehreren Kandidaten gewinnt der mit Namensübereinstimmung und
-    dem kleinsten Abstand. Jeder Beleg wird nur einmal vergeben."""
+    auseinanderliegt. Die besten Paare (Rechnungsnummer im Verwendungszweck, Name, kleinster
+    Abstand) werden zuerst vergeben, jeder Beleg nur einmal.
+    Liegt der Beleg mehr als 20 Tage daneben und steht seine Nummer nicht im Verwendungszweck,
+    bleibt die Abbuchung in "fehlt" und der Beleg steht als "moeglicher_beleg" dabei: Bei Abos
+    ist das sonst die Rechnung vom Vormonat, und die fehlende fällt nicht auf."""
     heute = heute or date.today()
     grenze = heute - timedelta(days=tage)
     frei = [dict(b, _d=datum(b.get("datum")), _w=_woerter(b.get("lieferant"))) for b in belege]
-    benutzt = set()
-    gefunden, fehlt = [], []
-    abbuchungen = [u for u in umsaetze if zahl(u.get("betrag")) < 0 and (datum(u.get("datum")) or heute) >= grenze]
-    for u in sorted(abbuchungen, key=lambda x: x["datum"]):
-        betrag = abs(zahl(u["betrag"]))
-        ud = datum(u["datum"])
+    abbuchungen = sorted((u for u in umsaetze if zahl(u.get("betrag")) < 0 and (datum(u.get("datum")) or heute) >= grenze),
+                         key=lambda x: x["datum"])
+    paare = []
+    for ui, u in enumerate(abbuchungen):
+        betrag, ud = abs(zahl(u["betrag"])), datum(u["datum"])
         uw = _woerter(f"{u.get('name', '')} {u.get('zweck', '')}")
-        best = None
-        for i, b in enumerate(frei):
-            if i in benutzt or abs(abs(zahl(b.get("brutto"))) - betrag) >= 0.01:
+        for bi, b in enumerate(frei):
+            if abs(abs(zahl(b.get("brutto"))) - betrag) >= 0.01:
                 continue
             abstand = abs((ud - b["_d"]).days) if ud and b["_d"] else 999
             if abstand > 40:
                 continue
-            score = (2 if uw & b["_w"] else 0) - abstand / 100
-            if best is None or score > best[0]:
-                best = (score, i)
-        if best:
-            benutzt.add(best[1])
-            b = frei[best[1]]
-            gefunden.append({"umsatz": u, "beleg": {k: v for k, v in b.items() if not k.startswith("_")}})
-        else:
-            fehlt.append(dict(u, suchbegriffe=_suchbegriffe(u)))
+            nummer = _nummer_im_text(b.get("nummer"), u)
+            score = (4 if nummer else 0) + (2 if uw & b["_w"] else 0) - abstand / 100
+            paare.append((-score, ui, bi, nummer or abstand <= 20))
+    paare.sort()
+    treffer, benutzt, moeglich = {}, set(), {}
+    for _, ui, bi, sicher in paare:
+        if sicher and ui not in treffer and bi not in benutzt:
+            treffer[ui] = bi
+            benutzt.add(bi)
+    for _, ui, bi, sicher in paare:
+        if not sicher and ui not in treffer and bi not in benutzt:
+            moeglich.setdefault(ui, bi)
+    offen = lambda bi: {k: v for k, v in frei[bi].items() if not k.startswith("_")}
+    gefunden = [{"umsatz": abbuchungen[ui], "beleg": offen(bi)} for ui, bi in sorted(treffer.items())]
+    fehlt = []
+    for ui, u in enumerate(abbuchungen):
+        if ui not in treffer:
+            x = dict(u, suchbegriffe=_suchbegriffe(u))
+            if ui in moeglich:
+                x["moeglicher_beleg"] = offen(moeglich[ui])
+            fehlt.append(x)
     return {"zeitraum_tage": tage, "abbuchungen": len(abbuchungen), "mit_beleg": len(gefunden),
             "ohne_beleg": len(fehlt), "fehlt": fehlt, "gefunden": gefunden}
 
@@ -325,7 +343,8 @@ def _lexware_belege(tage):
             brutto = r.get("totalAmount") or 0
             rows.append({"id": r.get("id"), "datum": (r.get("voucherDate") or "")[:10],
                          "brutto": -brutto if typ == "purchasecreditnote" else brutto,
-                         "lieferant": r.get("contactName") or "", "status": r.get("voucherStatus")})
+                         "lieferant": r.get("contactName") or "", "nummer": r.get("voucherNumber") or "",
+                         "status": r.get("voucherStatus")})
     # hochgeladene, noch ungeprüfte Belege haben oft noch keinen Betrag: separat zählen
     ungeprueft = len(lexware.voucherlist("any", "unchecked"))
     return rows, ungeprueft

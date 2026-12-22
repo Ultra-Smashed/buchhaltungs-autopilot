@@ -1,7 +1,7 @@
 {
   "name": "buchhaltungs-autopilot",
   "description": "Buchhaltung auf Autopilot mit Lexware Office oder sevDesk: jede Nacht Belege aus Postfach und Portalen, Bewirtungsbelege aus dem Kalender und die Suche nach fehlenden Belegen, freitags Zahlungserinnerungen, jeden Monat Kassensturz, Steuer-Rücklage, Umsatzsteuer-Check und Paket für den Steuerberater. Alles als Entwurf. Mit lokalen Servern für den direkten Zugriff auf Lexware und sevDesk.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "Christopher Thanisch",
     "url": "https://thanisch.co"
